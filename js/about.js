@@ -3,7 +3,7 @@
 
 import { RULES, RULE_NOTES } from './scoring.js';
 import { KEYWORDS } from './keywords.js';
-import { loadModel, h, openPiece, KIND_LABELS } from './ui.js';
+import { loadModel, h, KIND_LABELS } from './ui.js';
 import { setupMusic } from './music.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,6 +13,20 @@ function renderRules() {
     h('td', { title: k }, k.replace(/([A-Z])/g, ' $1').toLowerCase()),
     h('td', { class: 'num' }, String(v)),
     h('td', {}, RULE_NOTES[k] || ''))));
+}
+
+// A piece opens in the same zoom view as on the gear screen; its links open
+// in place, its keywords and name lead to the finder.
+async function openPiece(model, piece, source) {
+  const { showZoom, hideZoom } = await import('./gear.js');
+  const opts = {
+    source,
+    onClose: hideZoom,
+    onZoom: (id) => showZoom(model, { piece: model.byId.get(id) }, { ...opts, source: null }),
+    onGoal: (kw) => { location.href = `./#class=any&goals=${encodeURIComponent(kw)}`; },
+    onSearch: (text) => { location.href = `./#class=any&q=${encodeURIComponent(text)}`; },
+  };
+  showZoom(model, { piece }, opts);
 }
 
 function renderKeywords(model) {
@@ -37,10 +51,10 @@ function renderKeywords(model) {
     const fill = () => {
       const list = (title, pieces) => h('div', { style: 'margin:4px 0 8px' },
         h('b', {}, `${title} (${pieces.length}): `),
-        pieces.length ? pieces.map((p, i) => [i ? ', ' : '', h('a', {
+        pieces.length ? pieces.flatMap((p, i) => [i ? ', ' : '', h('a', {
           href: '#',
-          onclick: (e) => { e.preventDefault(); openPiece(model, p); },
-        }, p.name), h('span', { class: 'build-sub' }, ` (${KIND_LABELS[p.kind]})`)]) : 'none');
+          onclick: (e) => { e.preventDefault(); openPiece(model, p, e.currentTarget); },
+        }, p.name), h('span', { class: 'muted' }, ` (${KIND_LABELS[p.kind]})`)]) : 'none');
       detail.firstChild.replaceChildren(list('Makes', mk), list('Uses', us));
     };
     const row = h('tr', {

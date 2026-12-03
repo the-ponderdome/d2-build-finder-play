@@ -328,11 +328,34 @@ export function describeBuild(model, { subclass, members, score }, goals) {
     parts: score.parts,
     coverage: score.coverage,
     goalStatus: score.goalStatus,
+    goalKeywords: [...goalKws],
     links: score.links,
     slots,
     members,
     reasons,
   };
+}
+
+// A build as a short code for links: the subclass id, then every piece id,
+// in base 36 and joined by dots. buildFromCode turns it back into the same
+// build (scored again with the query's goals), or null when the code does
+// not fit the data.
+export function buildCode(build) {
+  return [build.subclass.id, ...build.members.map((p) => p.id)].map((id) => Number(id).toString(36)).join('.');
+}
+
+export function buildFromCode(model, code, query = {}) {
+  const parts = String(code || '').split('.');
+  if (parts.length < 2 || parts.some((s) => !/^[0-9a-z]+$/.test(s))) return null;
+  const ids = parts.map((s) => String(parseInt(s, 36)));
+  const subclass = model.subclasses.find((sc) => sc.id === ids[0]);
+  if (!subclass) return null;
+  const members = ids.slice(1).map((id) => model.byId.get(id));
+  if (members.some((p) => !p || (p.cls && p.cls !== subclass.cls))) return null;
+  if (new Set(members).size !== members.length) return null;
+  const { goals, textMatches } = resolveQuery(model, query);
+  const score = scoreBuild(subclass, members, goals, { textMatches, allAbilityNames: model.allAbilityNames });
+  return describeBuild(model, { subclass, members, score }, goals);
 }
 
 // Pieces that link best with one piece, across the whole game (respecting

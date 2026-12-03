@@ -1,25 +1,18 @@
-// The finder page: filters in, builds out. All searching runs here in the
-// browser (engine.js); the only request is data/d2.json.
+// The finder page and its views, routed by the URL hash (route.js):
+//   hub     three class cards with their Ghosts
+//   finder  filters, then the builds as hexagon tiles
+//   gear    one build's gear screen, with the zoom view on top (gear.js)
+// All searching runs in the browser (engine.js); the only request is
+// data/d2.json. The gear screen's code loads when it is first opened.
 
-import { findBuilds, CLASSES, ELEMENTS } from './engine.js';
+import { findBuilds, buildCode, buildFromCode, CLASSES, ELEMENTS } from './engine.js';
 import { KEYWORDS, PRESETS, resolveGoal } from './keywords.js';
+import { parseRoute, formatRoute } from './route.js';
 import { loadOwned } from './owned.js';
 import { setupMusic } from './music.js';
-import {
-  loadModel, h, icon, capitalize, firstSentence, pieceSubtitle, pieceFacts, whyLine,
-  openPiece, iconUrl,
-} from './ui.js';
+import { loadModel, h, capitalize, iconUrl, picture } from './ui.js';
 
 const QUICK_GOALS = ['jolt', 'devour', 'grenade-spam', 'wovenMail', 'freeze-shatter', 'restoration', 'orbs', 'transcendence', 'melee-spam', 'survival'];
-
-const GROUPS = [
-  { title: 'Subclass', kinds: ['transcendence', 'prismGrenade', 'super', 'grenade', 'melee', 'classAbility', 'movement'] },
-  { title: 'Aspects', kinds: ['aspect'] },
-  { title: 'Fragments', kinds: ['fragment'] },
-  { title: 'Exotics', kinds: ['exoticArmor', 'exoticWeapon'] },
-  { title: 'Armor mods and artifact', kinds: ['armorMod', 'artifactPerk'] },
-  { title: 'Suggested weapon perks (legendary weapons)', kinds: ['weaponPerk'] },
-];
 
 // The class hub comes first: cls null shows it, 'any' is the finder over all
 // classes, otherwise the finder for one class.
@@ -30,30 +23,59 @@ const CLASS_INFO = {
 };
 const HUB_ART = '/img/destiny_content/pgcr/tower.jpg';
 
-const state = { cls: null, element: null, goals: [], q: '' };
+let state = parseRoute(location.hash);
 let model;
 let owned = null;
 const $ = (id) => document.getElementById(id);
 
-function readHash() {
-  const hash = location.hash.slice(1);
-  const p = new URLSearchParams(hash);
-  const c = p.get('class');
-  // Old links without a class (#goals=jolt) open the finder for all classes.
-  state.cls = CLASSES.includes(c) || c === 'any' ? c : (hash ? 'any' : null);
-  state.element = ELEMENTS.includes(p.get('element')) ? p.get('element') : null;
-  state.goals = (p.get('goals') || '').split(',').filter((g) => resolveGoal(g));
-  state.q = p.get('q') || '';
+// ---- routing ----
+
+// Change the route. push adds a history entry (Back undoes it); otherwise
+// the current entry is replaced. histState rides along in history.state.
+function setRoute(patch, { push = false, histState } = {}) {
+  state = { ...state, ...patch };
+  const hash = formatRoute(state);
+  const url = hash ? `#${hash}` : location.pathname + location.search;
+  if (push) history.pushState(histState ?? null, '', url);
+  else history.replaceState(histState ?? history.state, '', url);
+  render();
 }
 
-function writeHash() {
-  const p = new URLSearchParams();
-  if (state.cls) p.set('class', state.cls);
-  if (state.element) p.set('element', state.element);
-  if (state.goals.length) p.set('goals', state.goals.join(','));
-  if (state.q) p.set('q', state.q);
-  const hash = p.toString();
-  history.replaceState(null, '', hash ? `#${hash}` : location.pathname + location.search);
+function changeFilters(patch) {
+  setRoute({ ...patch, build: null, zoom: null });
+}
+
+let renderedHash = null;
+function onLocationChange() {
+  if (location.hash === renderedHash) return;
+  state = parseRoute(location.hash);
+  render();
+}
+
+let shownView = null;
+let finderScroll = 0;
+function render() {
+  renderedHash = location.hash;
+  const view = !state.cls ? 'hub' : state.build ? 'gear' : 'finder';
+  const from = shownView;
+  if (from === 'finder' && view !== 'finder') finderScroll = scrollY;
+  $('hub').hidden = view !== 'hub';
+  $('finder').hidden = view !== 'finder';
+  $('gear').hidden = view !== 'gear';
+  shownView = view;
+  if (view !== 'gear' && gearMod) {
+    gearMod.stopGear();
+    gearMod.hideZoom();
+    shownZoom = null;
+  }
+  setBackdrop();
+  if (view === 'hub') renderHub();
+  if (view === 'finder') {
+    renderControls();
+    runSearch(from === 'gear' ? finderScroll : 0);
+  }
+  if (view === 'gear') renderGearView(from !== 'gear');
+  if (from && from !== view && !(view === 'finder' && from === 'gear')) scrollTo(0, 0);
 }
 
 function goalInfo(id) {
@@ -65,17 +87,15 @@ function goalInfo(id) {
 // ---- controls ----
 
 function renderControls() {
-  if (state.cls) {
-    $('class-current').replaceChildren(
-      h('span', { class: `class-badge cls-${state.cls}` }, state.cls === 'any' ? 'All classes' : capitalize(state.cls)),
-      h('a', { class: 'change-class', href: '#' }, 'Change class'),
-    );
-  }
+  $('class-current').replaceChildren(
+    h('span', { class: `class-badge cls-${state.cls}` }, state.cls === 'any' ? 'All classes' : capitalize(state.cls)),
+    h('a', { class: 'change-class', href: '#' }, 'Change class'),
+  );
   $('element-seg').replaceChildren(
     ...[null, ...ELEMENTS].map((e) => h('button', {
       type: 'button',
       'aria-pressed': String(state.element === e),
-      onclick: () => { state.element = e; update(); },
+      onclick: () => changeFilters({ element: e }),
     }, e ? h('span', { class: `dot el-${e}` }) : null, e ? capitalize(e) : 'Any')),
   );
   $('goal-picked').replaceChildren(
@@ -85,7 +105,7 @@ function renderControls() {
         type: 'button',
         class: `chip picked kw${info.element ? ` el-${info.element}` : ''}`,
         title: 'Remove goal',
-        onclick: () => { state.goals = state.goals.filter((x) => x !== g); update(); },
+        onclick: () => changeFilters({ goals: state.goals.filter((x) => x !== g) }),
       }, info.element ? h('span', { class: `dot el-${info.element}` }) : null, info.label);
     }),
   );
@@ -110,11 +130,10 @@ function renderControls() {
   if (document.activeElement !== $('text-input')) $('text-input').value = state.q;
 }
 
-function addGoal(word) {
+function addGoal(word, opts) {
   const r = resolveGoal(word);
   if (!r) return false;
-  if (!state.goals.includes(r.id)) state.goals.push(r.id);
-  update();
+  setRoute({ goals: state.goals.includes(r.id) ? state.goals : [...state.goals, r.id], build: null, zoom: null }, opts);
   return true;
 }
 
@@ -127,13 +146,9 @@ function setupInputs() {
   const submitGoal = () => {
     const v = goalInput.value.trim();
     if (!v) return;
-    if (addGoal(v)) goalInput.value = '';
-    else {
-      // Not a keyword: search for it as text instead.
-      state.q = v;
-      goalInput.value = '';
-      update();
-    }
+    goalInput.value = '';
+    // Not a keyword: search for it as text instead.
+    if (!addGoal(v)) changeFilters({ q: v });
   };
   goalInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitGoal(); } });
   goalInput.addEventListener('change', () => { if (resolveGoal(goalInput.value)) submitGoal(); });
@@ -141,29 +156,25 @@ function setupInputs() {
   let timer;
   $('text-input').addEventListener('input', (e) => {
     clearTimeout(timer);
-    timer = setTimeout(() => { state.q = e.target.value.trim(); update(); }, 350);
+    timer = setTimeout(() => changeFilters({ q: e.target.value.trim() }), 350);
   });
-  window.addEventListener('hashchange', () => { readHash(); update(false); });
+  addEventListener('hashchange', onLocationChange);
+  addEventListener('popstate', onLocationChange);
 }
 
-// ---- results ----
+// ---- results: the hexagon grid ----
 
 let runId = 0;
-let shownView = null;
-function update(push = true) {
-  const view = state.cls ? 'finder' : 'hub';
-  $('hub').hidden = view !== 'hub';
-  $('finder').hidden = view !== 'finder';
-  if (shownView && shownView !== view) window.scrollTo(0, 0);
-  shownView = view;
-  setBackdrop();
-  if (view === 'hub') {
-    renderHub();
+let searchKey = null;
+function runSearch(restoreScroll = 0) {
+  if (!model) return;
+  const key = JSON.stringify([state.cls, state.element, state.goals, state.q]);
+  if (key === searchKey) {
+    // Same search as shown (coming back from a gear screen): keep it.
+    if (restoreScroll) requestAnimationFrame(() => scrollTo(0, restoreScroll));
     return;
   }
-  if (push) writeHash();
-  renderControls();
-  if (!model) return;
+  searchKey = key;
   const id = ++runId;
   $('status').textContent = 'Searching…';
   // Let the status paint before the search blocks the page.
@@ -187,64 +198,109 @@ function renderResults(result, ms) {
     $('results').replaceChildren(h('div', { class: 'empty' }, 'No builds for these filters.'));
     return;
   }
-  $('results').replaceChildren(...builds.map((b, i) => renderBuild(b, i === 0)));
+  $('results').replaceChildren(h('div', { class: 'hexes' }, builds.map((b, i) => renderHex(b, i))));
 }
 
-function renderBuild(build, open) {
+function renderHex(build, i) {
   const sc = build.subclass;
-  const names = (kind) => (build.slots[kind] || []).map((p) => p.name).join(' + ');
-  const headline = [names('aspect'), names('exoticArmor')].filter(Boolean).join(' · ');
-  const parts = build.parts;
-  const meta = [
-    ...build.goalStatus.map((g) => {
-      const ok = g.made && g.used;
-      const txt = ok ? 'made and used' : g.made ? 'made' : g.used ? 'used' : 'missing';
-      return h('span', { class: g.made || g.used ? 'ok' : 'bad' }, `${ok ? '✓' : g.made || g.used ? '•' : '✗'} ${g.label}: ${txt}`);
-    }),
-    h('span', {}, `links ${Math.round(parts.links)}`),
-    h('span', {}, `loops ${Math.round(parts.loops)}`),
-    parts.named ? h('span', {}, `named ${Math.round(parts.named)}`) : null,
-    h('span', { title: 'Share of what the build makes that it also uses (and the other way round)' }, `coverage ${Math.round(build.coverage * 100)}%`),
-    parts.penalties ? h('span', { class: 'bad' }, `penalties ${Math.round(parts.penalties)}`) : null,
-  ];
-  return h('details', { class: `build el-${sc.element}`, open },
-    h('summary', {},
-      h('img', { class: 'build-icon', src: iconUrl(model, sc.icon), alt: '', width: 48, height: 48 }),
-      h('div', {},
-        h('div', { class: 'build-title' }, `${sc.name}`, h('span', { class: 'build-sub' }, ` · ${capitalize(sc.cls)}`)),
-        h('div', { class: 'build-sub' }, headline)),
-      h('div', { class: 'build-score' }, h('b', {}, Math.round(build.score)), h('span', {}, 'score'))),
-    h('div', { class: 'build-meta' }, meta),
-    h('div', { class: 'build-body' },
-      GROUPS.map((g) => {
-        const pieces = g.kinds.flatMap((k) => build.slots[k] || []);
-        if (!pieces.length) return null;
-        return h('section', { class: 'group' },
-          h('h3', {}, g.title),
-          h('div', { class: 'pieces' }, pieces.map((p) => renderPiece(p, build))));
-      })));
+  const code = buildCode(build);
+  const aspects = (build.slots.aspect || []).map((a) => a.name).join(' + ');
+  const exo = build.slots.exoticArmor?.[0]?.name;
+  const href = `#${formatRoute({ ...state, build: code, zoom: null })}`;
+  return h('a', {
+    class: `hex el-${sc.element}${i === 0 ? ' best' : ''}`,
+    href,
+    'data-build': code,
+    title: `${sc.name}: ${[aspects, exo].filter(Boolean).join(' · ')}`,
+    onclick: (e) => {
+      if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      setRoute({ build: code, zoom: null }, { push: true, histState: { fromFinder: true } });
+    },
+  },
+  h('span', { class: 'hex-frame' }, h('span', { class: 'hex-in' },
+    picture(model, [sc.icon], 'hex-icon'),
+    h('span', { class: 'hex-name' }, sc.name),
+    state.cls === 'any' ? h('span', { class: 'hex-cls' }, capitalize(sc.cls)) : null,
+    h('span', { class: 'hex-aspects' }, aspects),
+    exo ? h('span', { class: 'hex-exo' }, exo) : null,
+    h('span', { class: 'hex-score' }, h('b', {}, Math.round(build.score)), ' score'))));
 }
 
-function renderPiece(piece, build) {
-  const reasons = build.reasons.get(piece.index) || [];
-  const linked = reasons.filter((r) => r.type !== 'loner' && r.type !== 'unmet');
-  const why = linked.length ? whyLine(linked) : (reasons.length ? whyLine(reasons, 1) : 'fills the slot');
-  const facts = pieceFacts(piece);
-  return h('button', {
-    type: 'button',
-    class: 'piece',
-    onclick: () => openPiece(model, piece, {
-      build,
-      onGoal: (kw) => addGoal(kw),
-      onSearch: (text) => { state.q = text; $('text-input').value = text; update(); },
-    }),
-  },
-  icon(model, piece),
-  h('div', {},
-    h('div', { class: 'name' }, piece.name, h('span', { class: 'kind' }, pieceSubtitle(piece))),
-    h('div', { class: 'desc' }, firstSentence(piece.perks?.[0]?.desc || piece.desc)),
-    facts.length ? h('div', { class: 'extra' }, facts.join(' · ')) : null,
-    h('div', { class: `why${linked.length ? '' : ' weak'}` }, why)));
+// ---- gear screen ----
+
+let gearMod = null;
+let gearKey = null;
+let gearBuild = null;
+let shownZoom = null;
+let pendingSource = null;
+let gearRun = 0;
+
+async function renderGearView(entering) {
+  if (!model) return;
+  const run = ++gearRun;
+  if (!gearMod) {
+    $('gear').replaceChildren(h('div', { class: 'empty' }, 'Loading…'));
+    gearMod = await import('./gear.js');
+    if (run !== gearRun || shownView !== 'gear') return;
+  }
+  const g = gearMod;
+  const key = JSON.stringify([state.build, state.goals, state.q]);
+  if (key !== gearKey || !$('gear').querySelector('.gear')) {
+    const build = buildFromCode(model, state.build, { goals: state.goals, text: state.q });
+    if (!build) {
+      // A link to a build the data no longer has: show the search instead.
+      setRoute({ build: null, zoom: null });
+      return;
+    }
+    gearKey = key;
+    gearBuild = build;
+    shownZoom = null;
+    $('gear').replaceChildren(g.renderGear(model, build, { onZoom: openZoom, onBack: backToBuilds }));
+  } else if (entering) {
+    g.startTilt($('gear').querySelector('.gear'));
+  }
+  if (state.zoom && state.zoom !== shownZoom) {
+    const target = g.zoomTarget(model, gearBuild, state.zoom);
+    if (!target) {
+      setRoute({ zoom: null });
+      return;
+    }
+    const source = pendingSource || $('gear').querySelector(`[data-zoom="${state.zoom}"]`);
+    pendingSource = null;
+    shownZoom = state.zoom;
+    g.showZoom(model, target, {
+      build: gearBuild,
+      source,
+      onClose: closeZoom,
+      onZoom: openZoom,
+      onGoal: (kw) => addGoal(kw, { push: true }),
+      onSearch: (text) => setRoute({ q: text, build: null, zoom: null }, { push: true }),
+    });
+  } else if (!state.zoom && shownZoom) {
+    shownZoom = null;
+    g.hideZoom();
+  }
+}
+
+function openZoom(key, el) {
+  if (key === state.zoom) return;
+  pendingSource = el;
+  const depth = (history.state?.zoomDepth || 0) + 1;
+  setRoute({ zoom: key }, { push: true, histState: { ...history.state, zoomDepth: depth } });
+}
+
+// Esc, a click outside or Close: back to the gear screen, through history
+// when the zoom views were opened here, so Back and Forward stay in step.
+function closeZoom() {
+  const depth = history.state?.zoomDepth || 0;
+  if (depth > 0) history.go(-depth);
+  else setRoute({ zoom: null });
+}
+
+function backToBuilds() {
+  if (history.state?.fromFinder && !history.state?.zoomDepth) history.back();
+  else setRoute({ build: null, zoom: null });
 }
 
 // ---- class hub ----
@@ -278,7 +334,8 @@ function renderHub() {
     .catch(() => cards.forEach((c) => c.card.classList.add('no-ghost')));
 }
 
-// The page background: the Tower on the hub, the chosen subclass's art in the finder.
+// The page background: the Tower on the hub, the chosen subclass's art in
+// the finder, the build's subclass on its gear screen.
 function setBackdrop() {
   if (!model) return;
   let art = HUB_ART;
@@ -287,21 +344,24 @@ function setBackdrop() {
     const sc = el && model.subclasses.find((x) => (state.cls === 'any' || x.cls === state.cls) && x.element === el);
     if (sc?.art) art = sc.art;
   }
-  const url = `url("${iconUrl(model, art)}")`;
+  if (state.build) {
+    const scId = String(parseInt(state.build.split('.')[0], 36));
+    const sc = model.subclasses.find((x) => x.id === scId);
+    if (sc?.art) art = sc.art;
+  }
   const el = $('backdrop');
   if (el.dataset.art !== art) {
     el.dataset.art = art;
-    el.style.backgroundImage = url;
+    el.style.backgroundImage = `url("${iconUrl(model, art)}")`;
   }
   el.classList.toggle('is-hub', !state.cls);
 }
 
 async function main() {
-  readHash();
   setupInputs();
   setupMusic($('music-btn'));
   $('status').textContent = 'Loading game data…';
-  update(false);
+  render();
   try {
     [model, owned] = await Promise.all([loadModel(), loadOwned()]);
   } catch (err) {
@@ -309,7 +369,7 @@ async function main() {
     return;
   }
   $('data-version').textContent = `Manifest ${model.data.manifestVersion}, built ${model.data.builtAt}.`;
-  update(false);
+  render();
 }
 
 main();
