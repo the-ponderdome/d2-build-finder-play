@@ -8,12 +8,12 @@
 // renderGear(model, build, opts)-> the screen's element
 // showZoom(model, target, opts) / hideZoom()   the zoom view (also used by the About page)
 
-import { partners } from './engine.js?v=ffed3d3';
-import { explainBuild } from './explain.js?v=ffed3d3';
+import { partners } from './engine.js?v=b5486c1';
+import { explainBuild } from './explain.js?v=b5486c1';
 import {
   h, picture, iconUrl, capitalize, pieceSubtitle, pieceFacts, whyInBuild, reasonText,
   partnerReason, keywordChip, KIND_LABELS,
-} from './ui.js?v=ffed3d3';
+} from './ui.js?v=b5486c1';
 
 // ---- what goes in each slot ----
 
@@ -42,6 +42,15 @@ const typeRank = (t) => {
   return i < 0 ? WEAPON_ORDER.length : i;
 };
 
+// The weapon type that rolls every perk in one slot (the most common one
+// when several do), or null.
+export function commonWeaponType(list, slot) {
+  if (!list.length) return null;
+  let common = list[0].slotTypes?.[slot] || [];
+  for (const p of list.slice(1)) common = common.filter((t) => p.slotTypes?.[slot]?.includes(t));
+  return [...common].sort((a, b) => typeRank(a) - typeRank(b))[0] || null;
+}
+
 // Spread the suggested weapon perks over the slots the exotic leaves free:
 // every perk in a slot must roll on one weapon type there.
 function placePerks(perks, free) {
@@ -53,10 +62,8 @@ function placePerks(perks, free) {
       perks.forEach((p, j) => { if (pick[j]) (bySlot[pick[j]] ??= []).push(p); });
       const types = {};
       for (const [slot, list] of Object.entries(bySlot)) {
-        let common = list[0].slotTypes[slot];
-        for (const p of list.slice(1)) common = common.filter((t) => p.slotTypes[slot].includes(t));
-        if (!common.length) return;
-        types[slot] = [...common].sort((a, b) => typeRank(a) - typeRank(b))[0];
+        types[slot] = commonWeaponType(list, slot);
+        if (!types[slot]) return;
       }
       const placed = pick.filter(Boolean).length;
       const score = placed * 10 + Object.keys(bySlot).length * 3
@@ -83,12 +90,22 @@ function wantedElement(build) {
   return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
 }
 
+// build.placement ({mods: {helmet: [pieces]...}, perks: {kinetic: [pieces]...}})
+// is where a player put mods and perks in a custom build; found builds have
+// none and get the spread worked out here.
 export function gearSlots(build) {
   const cls = build.subclass.cls;
   const exoWeapon = build.slots.exoticWeapon?.[0] || null;
   const exoSlot = exoWeapon ? (exoWeapon.weaponSlot || 'energy') : null;
   const free = WEAPON_SLOTS.map((s) => s.key).filter((k) => k !== exoSlot);
-  const { bySlot, types } = placePerks(build.slots.weaponPerk || [], free);
+  let bySlot;
+  let types;
+  if (build.placement) {
+    bySlot = build.placement.perks;
+    types = Object.fromEntries(Object.entries(bySlot).map(([slot, list]) => [slot, commonWeaponType(list, slot)]));
+  } else {
+    ({ bySlot, types } = placePerks(build.slots.weaponPerk || [], free));
+  }
   const element = wantedElement(build);
 
   const weapons = WEAPON_SLOTS.map(({ key, label }) => {
@@ -103,34 +120,38 @@ export function gearSlots(build) {
     if (!perks.length) {
       return {
         key, label, exotic: null, pieces: [], title: `Any ${el}${key === 'power' ? 'Power' : label} weapon`,
-        sub: 'Your pick: nothing here needs this slot',
+        sub: build.placement ? 'No perks picked' : 'Your pick: nothing here needs this slot',
       };
     }
     return {
       key, label, exotic: null, pieces: perks, weaponType: types[key],
-      title: `Any legendary ${el}${types[key]}`,
+      title: `Any legendary ${el}${types[key] || 'weapon'}`,
       sub: `with ${perks.map((p) => p.name).join(', ')}`,
     };
   });
 
   // Mods go on their own armor piece; general mods fill the emptiest one.
   const exoArmor = build.slots.exoticArmor?.[0] || null;
-  const mods = Object.fromEntries(ARMOR_SLOTS.map((s) => [s.key, []]));
-  const general = [];
-  for (const m of build.slots.armorMod || []) {
-    const slot = ARMOR_SLOTS.find((s) => s.mod === m.slot);
-    if (slot) mods[slot.key].push(m);
-    else general.push(m);
-  }
-  for (const m of general) {
-    const key = ARMOR_SLOTS.map((s) => s.key).sort((a, b) => mods[a].length - mods[b].length)[0];
-    mods[key].push(m);
+  let mods = Object.fromEntries(ARMOR_SLOTS.map((s) => [s.key, []]));
+  if (build.placement) {
+    mods = Object.fromEntries(ARMOR_SLOTS.map((s) => [s.key, build.placement.mods[s.key] || []]));
+  } else {
+    const general = [];
+    for (const m of build.slots.armorMod || []) {
+      const slot = ARMOR_SLOTS.find((s) => s.mod === m.slot);
+      if (slot) mods[slot.key].push(m);
+      else general.push(m);
+    }
+    for (const m of general) {
+      const key = ARMOR_SLOTS.map((s) => s.key).sort((a, b) => mods[a].length - mods[b].length)[0];
+      mods[key].push(m);
+    }
   }
   const armor = ARMOR_SLOTS.map((s) => {
     const label = s.key === 'classItem' ? CLASS_ITEM[cls] || s.label : s.label;
     const exotic = exoArmor && exoArmor.armorSlot === s.armorSlot ? exoArmor : null;
     const pieces = mods[s.key];
-    const modLine = pieces.length ? `Mods: ${pieces.map((m) => m.name).join(', ')}` : 'No mods needed here';
+    const modLine = pieces.length ? `Mods: ${pieces.map((m) => m.name).join(', ')}` : (build.placement ? 'No mods picked' : 'No mods needed here');
     return {
       key: s.key, label, exotic, pieces,
       title: exotic ? exotic.name : `Any legendary ${label}`,
@@ -228,7 +249,9 @@ function renderExplain(model, build) {
       d.loose.length ? h('ul', { class: 'loose' }, d.loose.map((s) => h('li', {}, segments(model, s)))) : null));
 }
 
-// opts: {onZoom(key, el), onBack(), cls ('any' shows the class)}
+// opts: {onZoom(key, el), onBack(), backLabel, title (replaces the subclass
+// name as the heading), note (plain text under the top row), actions (an
+// element for the row's buttons)}
 export function renderGear(model, build, opts = {}) {
   const sc = build.subclass;
   const { weapons, armor } = gearSlots(build);
@@ -247,13 +270,15 @@ export function renderGear(model, build, opts = {}) {
   const abilities = pick(ABILITY_ORDER);
   const root = h('div', { class: `gear el-${sc.element}` },
     h('div', { class: 'gear-top' },
-      h('button', { type: 'button', class: 'gear-back', onclick: () => opts.onBack?.() }, '← Builds'),
+      opts.onBack ? h('button', { type: 'button', class: 'gear-back', onclick: () => opts.onBack() }, opts.backLabel || '← Builds') : h('span'),
       h('div', { class: 'gear-title' },
         picture(model, [sc.icon]),
         h('div', {},
-          h('h1', {}, sc.name),
-          h('div', { class: 'gear-sub' }, `${capitalize(sc.cls)} · ${capitalize(sc.element)}${headline ? ` · ${headline}` : ''}`))),
+          h('h1', {}, opts.title || sc.name),
+          h('div', { class: 'gear-sub' }, `${opts.title ? `${sc.name} · ` : ''}${capitalize(sc.cls)} · ${capitalize(sc.element)}${headline ? ` · ${headline}` : ''}`))),
       h('div', { class: 'gear-score' }, h('b', {}, Math.round(build.score)), h('span', {}, 'score'))),
+    opts.actions || null,
+    opts.note ? h('p', { class: 'gear-note' }, opts.note) : null,
     h('div', { class: 'gear-scene' }, stage),
     h('section', { class: 'gear-subclass', 'aria-label': 'Subclass' },
       h('div', { class: 'sc-group abilities' }, h('h3', {}, 'Abilities'),

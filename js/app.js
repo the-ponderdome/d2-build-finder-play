@@ -2,15 +2,17 @@
 //   hub     three class cards with their Ghosts
 //   finder  filters, then the builds as hexagon tiles
 //   gear    one build's gear screen, with the zoom view on top (gear.js)
+//   custom  the build maker, a shared link, My builds (maker.js draws them)
 // All searching runs in the browser (engine.js); the only request is
-// data/d2.json. The gear screen's code loads when it is first opened.
+// data/d2.json. The gear screen's and the maker's code load when first opened.
 
-import { findBuilds, buildCode, buildFromCode, CLASSES, ELEMENTS } from './engine.js?v=ffed3d3';
-import { KEYWORDS, PRESETS, resolveGoal } from './keywords.js?v=ffed3d3';
-import { parseRoute, formatRoute } from './route.js?v=ffed3d3';
-import { loadOwned } from './owned.js?v=ffed3d3';
-import { setupMusic } from './music.js?v=ffed3d3';
-import { loadModel, h, capitalize, iconUrl, picture } from './ui.js?v=ffed3d3';
+import { findBuilds, buildCode, buildFromCode, CLASSES, ELEMENTS } from './engine.js?v=b5486c1';
+import { KEYWORDS, PRESETS, resolveGoal } from './keywords.js?v=b5486c1';
+import { parseRoute, formatRoute } from './route.js?v=b5486c1';
+import { loadOwned } from './owned.js?v=b5486c1';
+import { countBuilds } from './mybuilds.js?v=b5486c1';
+import { setupMusic } from './music.js?v=b5486c1';
+import { loadModel, h, capitalize, iconUrl, picture } from './ui.js?v=b5486c1';
 
 const QUICK_GOALS = ['jolt', 'devour', 'grenade-spam', 'wovenMail', 'freeze-shatter', 'restoration', 'orbs', 'transcendence', 'melee-spam', 'survival'];
 
@@ -45,6 +47,27 @@ function changeFilters(patch) {
   setRoute({ ...patch, build: null, zoom: null });
 }
 
+// Go to a whole new route (every other field cleared), for the custom views.
+// pushed marks entries made here, so Back inside the site goes back in history.
+function openRoute(route, { push = false } = {}) {
+  setRoute({ ...parseRoute(''), ...route }, { push, histState: push ? { inApp: true } : undefined });
+}
+
+// Change the hash without redrawing: the maker keeps the build it is making
+// in the address, so a reload or a copied address brings it back.
+function mirrorRoute(patch) {
+  state = { ...state, ...patch };
+  const hash = formatRoute(state);
+  history.replaceState(history.state, '', hash ? `#${hash}` : location.pathname + location.search);
+  renderedHash = location.hash;
+  return state;
+}
+
+function backTo(route) {
+  if (history.state?.inApp) history.back();
+  else openRoute(route);
+}
+
 let renderedHash = null;
 function onLocationChange() {
   if (location.hash === renderedHash) return;
@@ -56,19 +79,23 @@ let shownView = null;
 let finderScroll = 0;
 function render() {
   renderedHash = location.hash;
-  const view = !state.cls ? 'hub' : state.build ? 'gear' : 'finder';
+  const custom = state.share || state.mine || state.make;
+  const view = custom ? 'custom' : !state.cls ? 'hub' : state.build ? 'gear' : 'finder';
   const from = shownView;
   if (from === 'finder' && view !== 'finder') finderScroll = scrollY;
   $('hub').hidden = view !== 'hub';
   $('finder').hidden = view !== 'finder';
   $('gear').hidden = view !== 'gear';
+  $('custom').hidden = view !== 'custom';
   shownView = view;
   if (view !== 'gear' && gearMod) {
     gearMod.stopGear();
     gearMod.hideZoom();
     shownZoom = null;
   }
+  if (view !== 'custom' && makerMod) makerMod.stop();
   setBackdrop();
+  if (view === 'custom') renderCustomView();
   if (view === 'hub') renderHub();
   if (view === 'finder') {
     renderControls();
@@ -98,6 +125,7 @@ function renderControls() {
       onclick: () => changeFilters({ element: e }),
     }, e ? h('span', { class: `dot el-${e}` }) : null, e ? capitalize(e) : 'Any')),
   );
+  $('mine-link').replaceChildren(`My builds${countBuilds() ? ` (${countBuilds()})` : ''}`);
   $('goal-picked').replaceChildren(
     ...state.goals.map((g) => {
       const info = goalInfo(g);
@@ -194,11 +222,29 @@ function renderResults(result, ms) {
   if (textMatches) bits.push(`“${state.q}” matches ${textMatches.size} pieces`);
   if (!goals.length && !textMatches) bits.push('no goal picked: ranked by synergy alone');
   $('status').textContent = bits.join(' · ');
-  if (!builds.length) {
-    $('results').replaceChildren(h('div', { class: 'empty' }, 'No builds for these filters.'));
-    return;
-  }
-  $('results').replaceChildren(h('div', { class: 'hexes' }, builds.map((b, i) => renderHex(b, i))));
+  const tiles = builds.map((b, i) => renderHex(b, i));
+  if (CLASSES.includes(state.cls)) tiles.unshift(renderMakeHex());
+  $('results').replaceChildren(
+    ...(builds.length ? [] : [h('div', { class: 'empty' }, 'No builds for these filters.')]),
+    h('div', { class: 'hexes' }, tiles));
+}
+
+// The first hexagon: start a build of your own for this class.
+function renderMakeHex() {
+  return h('a', {
+    class: 'hex make',
+    href: `#class=${state.cls}&make=new`,
+    title: `Make your own ${capitalize(state.cls)} build`,
+    onclick: (e) => {
+      if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      openRoute({ cls: state.cls, make: 'new' }, { push: true });
+    },
+  },
+  h('span', { class: 'hex-frame' }, h('span', { class: 'hex-in' },
+    h('span', { class: 'hex-plus', 'aria-hidden': 'true' }, '+'),
+    h('span', { class: 'hex-name' }, 'Make your own build'),
+    h('span', { class: 'hex-aspects' }, `Pick every piece of a ${capitalize(state.cls)} build, then save and share it`))));
 }
 
 function renderHex(build, i) {
@@ -241,7 +287,7 @@ async function renderGearView(entering) {
   const run = ++gearRun;
   if (!gearMod) {
     $('gear').replaceChildren(h('div', { class: 'empty' }, 'Loading…'));
-    gearMod = await import('./gear.js?v=ffed3d3');
+    gearMod = await import('./gear.js?v=b5486c1');
     if (run !== gearRun || shownView !== 'gear') return;
   }
   const g = gearMod;
@@ -256,7 +302,7 @@ async function renderGearView(entering) {
     gearKey = key;
     gearBuild = build;
     shownZoom = null;
-    $('gear').replaceChildren(g.renderGear(model, build, { onZoom: openZoom, onBack: backToBuilds }));
+    $('gear').replaceChildren(g.renderGear(model, build, { onZoom: openZoom, onBack: backToBuilds, actions: editActions() }));
   } else if (entering) {
     g.startTilt($('gear').querySelector('.gear'));
   }
@@ -283,6 +329,19 @@ async function renderGearView(entering) {
   }
 }
 
+// "Edit / customise": the build opens in the maker, ready to change.
+function editActions() {
+  return h('div', { class: 'cv-actions' }, h('button', {
+    type: 'button',
+    class: 'btn primary',
+    onclick: async () => {
+      const [{ draftFromBuild }, { encodeDraft }] = await Promise.all([import('./draft.js?v=b5486c1'), import('./share.js?v=b5486c1')]);
+      const draft = draftFromBuild(gearBuild, { goals: state.goals });
+      openRoute({ cls: gearBuild.subclass.cls, make: encodeDraft(draft) }, { push: true });
+    },
+  }, 'Edit / customise'));
+}
+
 function openZoom(key, el) {
   if (key === state.zoom) return;
   pendingSource = el;
@@ -301,6 +360,28 @@ function closeZoom() {
 function backToBuilds() {
   if (history.state?.fromFinder && !history.state?.zoomDepth) history.back();
   else setRoute({ build: null, zoom: null });
+}
+
+// ---- custom builds: the maker, shared links, My builds ----
+
+let makerMod = null;
+let customRun = 0;
+const makerApi = {
+  open: openRoute,
+  mirror: mirrorRoute,
+  back: backTo,
+  setArt: (art) => setBackdropArt(art),
+};
+
+async function renderCustomView() {
+  if (!model) return;
+  const run = ++customRun;
+  if (!makerMod) {
+    $('custom').replaceChildren(h('div', { class: 'empty' }, 'Loading…'));
+    makerMod = await import('./maker.js?v=b5486c1');
+    if (run !== customRun || shownView !== 'custom') return;
+  }
+  makerMod.show($('custom'), model, state, makerApi);
 }
 
 // ---- class hub ----
@@ -327,7 +408,7 @@ function renderHub() {
     return { cls, card, canvas };
   });
   $('hub-cards').replaceChildren(...cards.map((c) => c.card));
-  import('./ghost.js?v=ffed3d3')
+  import('./ghost.js?v=b5486c1')
     .then(({ mountGhost }) => {
       for (const c of cards) if (!mountGhost(c.canvas, c.cls, c.card)) c.card.classList.add('no-ghost');
     })
@@ -336,8 +417,22 @@ function renderHub() {
 
 // The page background: the Tower on the hub, the chosen subclass's art in
 // the finder, the build's subclass on its gear screen.
+function setBackdropArt(art) {
+  const el = $('backdrop');
+  if (art && el.dataset.art !== art) {
+    el.dataset.art = art;
+    el.style.backgroundImage = `url("${iconUrl(model, art)}")`;
+  }
+  el.classList.remove('is-hub');
+}
+
 function setBackdrop() {
   if (!model) return;
+  // The custom views set their own (the build's subclass) once they know it.
+  if (state.share || state.mine || state.make) {
+    $('backdrop').classList.remove('is-hub');
+    return;
+  }
   let art = HUB_ART;
   if (state.cls) {
     const el = state.element || (state.cls === 'any' ? null : 'prismatic');
@@ -357,8 +452,16 @@ function setBackdrop() {
   el.classList.toggle('is-hub', !state.cls);
 }
 
+// The maker's bar sticks just under the header, whatever height that has.
+function trackHeaderHeight() {
+  const set = () => document.documentElement.style.setProperty('--top-h', `${document.querySelector('.top').offsetHeight}px`);
+  set();
+  addEventListener('resize', set);
+}
+
 async function main() {
   setupInputs();
+  trackHeaderHeight();
   setupMusic($('music-btn'));
   $('status').textContent = 'Loading game data…';
   render();

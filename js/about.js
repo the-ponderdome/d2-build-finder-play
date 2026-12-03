@@ -1,10 +1,10 @@
 // The About page: scoring rules and the keyword table, read from the same
 // modules the finder uses so the page never drifts from the code.
 
-import { RULES, RULE_NOTES } from './scoring.js?v=ffed3d3';
-import { KEYWORDS } from './keywords.js?v=ffed3d3';
-import { loadModel, h, KIND_LABELS } from './ui.js?v=ffed3d3';
-import { setupMusic } from './music.js?v=ffed3d3';
+import { RULES, RULE_NOTES } from './scoring.js?v=b5486c1';
+import { KEYWORDS } from './keywords.js?v=b5486c1';
+import { loadModel, h, KIND_LABELS } from './ui.js?v=b5486c1';
+import { setupMusic } from './music.js?v=b5486c1';
 
 const $ = (id) => document.getElementById(id);
 
@@ -18,7 +18,7 @@ function renderRules() {
 // A piece opens in the same zoom view as on the gear screen; its links open
 // in place, its keywords and name lead to the finder.
 async function openPiece(model, piece, source) {
-  const { showZoom, hideZoom } = await import('./gear.js?v=ffed3d3');
+  const { showZoom, hideZoom } = await import('./gear.js?v=b5486c1');
   const opts = {
     source,
     onClose: hideZoom,

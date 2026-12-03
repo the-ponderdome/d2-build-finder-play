@@ -1,12 +1,12 @@
 // The build finder: prepares the data once, then searches for the builds
 // whose pieces feed each other best. Runs in the browser and in Node tests.
 
-import { tagPiece, findNameRefs, buildNameRegex } from './tagger.js?v=ffed3d3';
-import { resolveGoal } from './keywords.js?v=ffed3d3';
+import { tagPiece, findNameRefs, buildNameRegex } from './tagger.js?v=b5486c1';
+import { resolveGoal } from './keywords.js?v=b5486c1';
 import {
   RULES, NAMED_KINDS, OPTIONAL_KINDS, pairValue, goalValue, scoreBuild,
   requirementPenalty, buildElements, linkKeywords,
-} from './scoring.js?v=ffed3d3';
+} from './scoring.js?v=b5486c1';
 
 export const CLASSES = ['titan', 'hunter', 'warlock'];
 export const ELEMENTS = ['solar', 'arc', 'void', 'stasis', 'strand', 'prismatic'];

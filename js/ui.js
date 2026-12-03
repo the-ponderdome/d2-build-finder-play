@@ -1,8 +1,8 @@
 // Shared page helpers: loading the data, small DOM helpers and the words
 // used for pieces and their links.
 
-import { prepare } from './engine.js?v=ffed3d3';
-import { KEYWORD_BY_ID } from './keywords.js?v=ffed3d3';
+import { prepare } from './engine.js?v=b5486c1';
+import { KEYWORD_BY_ID } from './keywords.js?v=b5486c1';
 
 export const KIND_LABELS = {
   super: 'Super',
@@ -25,7 +25,7 @@ const MOD_SLOT_LABELS = { general: 'General', head: 'Helmet', arms: 'Arms', ches
 
 let modelPromise = null;
 export function loadModel() {
-  modelPromise ??= fetch('data/d2.json?v=ffed3d3')
+  modelPromise ??= fetch('data/d2.json?v=b5486c1')
     .then((r) => {
       if (!r.ok) throw new Error(`data/d2.json: HTTP ${r.status}`);
       return r.json();
