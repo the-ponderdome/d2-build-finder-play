@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>About · D2 Build Finder</title>
+  <meta name="theme-color" content="#0b0d12">
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./">D2 Build Finder</a>
+    <nav>
+      <a href="./">Finder</a>
+      <a href="about.html" aria-current="page">About</a>
+    </nav>
+  </header>
+
+  <main class="prose">
+    <h1>How the finder works</h1>
+    <p>
+      Destiny 2 has more perk and ability mixes than anyone could list, so the finder does not list them.
+      It reads the text of every piece (aspects, fragments, abilities, exotics, mods, artifact perks and weapon
+      perks) and tags what each piece <b>makes</b> and what it <b>uses</b>. A build ranks high when its pieces
+      feed each other: one makes Jolt and another pays off on jolted targets; one makes Orbs of Power and
+      another turns Orbs into Woven Mail.
+    </p>
+
+    <h2>Honest limits</h2>
+    <ul>
+      <li>The tags are a best guess from Bungie's short item text, matched against the keyword table below.
+        Vague text gives vague tags. Click any piece in a build to see its tags; if one is wrong, the keyword
+        table is the place to fix it.</li>
+      <li>The finder knows nothing about numbers: damage, cooldown seconds and stat breakpoints are not in the
+        score.</li>
+      <li>Exotic class items are left out: the manifest does not say which spirit perks can roll together.</li>
+      <li>Exotic weapon catalysts are not read yet.</li>
+      <li>Weapon perks are suggestions for any legendary weapon that can roll them; the finder does not pick a weapon.</li>
+    </ul>
+
+    <h2>How a build is scored</h2>
+    <p>
+      A build is a subclass, its Super and abilities, two aspects, as many fragments as the aspects allow,
+      one exotic armor piece, one exotic weapon, three armor mods, two artifact perks and three weapon perks.
+      The finder fills those slots one at a time, keeps the best few partial builds at each step, then tries
+      swapping single pieces. The score adds up:
+    </p>
+    <div class="table-wrap"><table id="rules"><thead><tr><th>Rule</th><th class="num">Value</th><th>Meaning</th></tr></thead><tbody></tbody></table></div>
+    <p>These numbers live in <code>js/scoring.js</code>. Argue about them there.</p>
+
+    <h2>Keyword table</h2>
+    <p>
+      <b>Makes</b> and <b>Uses</b> count the pieces tagged with each keyword. Click a row to see them.
+      A mention in the condition part of a sentence ("Defeating a <i>jolted</i> target…", "While <i>amplified</i>…",
+      "Picking up an <i>Orb of Power</i>…") counts as uses; a mention in the effect part ("…makes you amplified")
+      counts as makes. The pattern column shows the text each keyword looks for.
+    </p>
+    <div class="table-wrap"><table id="keywords"><thead><tr><th>Keyword</th><th>Group</th><th class="num">Weight</th><th class="num">Makes</th><th class="num">Uses</th><th class="hide-phone">Pattern</th></tr></thead><tbody></tbody></table></div>
+
+    <h2>Data</h2>
+    <p id="data-info">Loading…</p>
+    <p>
+      All item names, text and icons come from Bungie's public Destiny 2 manifest. Icons load straight from
+      bungie.net. This site is not made by or affiliated with Bungie.
+    </p>
+  </main>
+
+  <dialog id="piece-dialog" aria-label="Piece details"></dialog>
+  <script type="module" src="js/about.js"></script>
+</body>
+</html>

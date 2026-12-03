@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>D2 Build Finder</title>
+  <meta name="description" content="Find Destiny 2 builds whose pieces feed each other: pick a goal like Jolt, Devour or grenade spam.">
+  <meta name="theme-color" content="#0b0d12">
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./">D2 Build Finder</a>
+    <nav>
+      <a href="./" aria-current="page">Finder</a>
+      <a href="about.html">About</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="controls" aria-label="Filters">
+      <div class="field">
+        <span class="label">Class</span>
+        <div class="seg" id="class-seg"></div>
+      </div>
+      <div class="field">
+        <span class="label">Element</span>
+        <div class="seg" id="element-seg"></div>
+      </div>
+      <div class="field">
+        <span class="label">Goals</span>
+        <div class="goal-box">
+          <div class="goal-row">
+            <div id="goal-picked" class="chips"></div>
+            <input id="goal-input" type="text" list="goal-list" placeholder="Add a goal: Jolt, Devour, grenade spam…" aria-label="Add a goal" autocomplete="off">
+            <datalist id="goal-list"></datalist>
+          </div>
+          <div id="goal-suggest" class="chips"></div>
+          <details class="more-goals">
+            <summary>All keywords</summary>
+            <div id="goal-groups" class="goal-groups"></div>
+          </details>
+        </div>
+      </div>
+      <div class="field">
+        <span class="label">Search</span>
+        <input id="text-input" type="search" placeholder="Any piece or word: Voltshot, Thunderclap, Hand Cannon…" aria-label="Search pieces">
+      </div>
+    </section>
+
+    <div id="status" role="status" aria-live="polite"></div>
+    <section id="results" aria-label="Builds"></section>
+  </main>
+
+  <dialog id="piece-dialog" aria-label="Piece details"></dialog>
+
+  <footer>
+    <span id="data-version"></span>
+    Item names, text and icons from Bungie's public Destiny 2 manifest; icons load from bungie.net.
+    Not made by or affiliated with Bungie.
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
