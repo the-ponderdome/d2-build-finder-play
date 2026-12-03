@@ -17,7 +17,7 @@
 //   penalties pieces that link to nothing, exotics whose named ability or
 //             element is missing
 
-import { KEYWORD_BY_ID } from './keywords.js';
+import { KEYWORD_BY_ID } from './keywords.js?v=ffed3d3';
 
 export const RULES = {
   link: 1,              // × keyword weight (keywords.js) × strength

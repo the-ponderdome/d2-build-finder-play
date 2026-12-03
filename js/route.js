@@ -7,8 +7,8 @@
 //   …&build=<code>&zoom=1234567          one piece zoomed in (its id)
 // The build code comes from engine.buildCode.
 
-import { CLASSES, ELEMENTS } from './engine.js';
-import { resolveGoal } from './keywords.js';
+import { CLASSES, ELEMENTS } from './engine.js?v=ffed3d3';
+import { resolveGoal } from './keywords.js?v=ffed3d3';
 
 export const SLOT_KEYS = ['kinetic', 'energy', 'power', 'helmet', 'arms', 'chest', 'legs', 'classItem'];
 

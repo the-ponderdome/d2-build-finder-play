@@ -2,7 +2,7 @@
 // its kind. Reads the keyword table in keywords.js. Pure functions: the same
 // code runs in the browser and in the Node tests.
 
-import { KEYWORDS } from './keywords.js';
+import { KEYWORDS } from './keywords.js?v=ffed3d3';
 
 // "While X, Y" / "After X, Y": X is the condition (uses), Y the effect.
 const LEAD = /^(while|when|whenever|after|if|upon|during|each time|every time|once|on|for each|until|as long as|before|with|whilst)\b/i;

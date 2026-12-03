@@ -8,12 +8,12 @@
 // renderGear(model, build, opts)-> the screen's element
 // showZoom(model, target, opts) / hideZoom()   the zoom view (also used by the About page)
 
-import { partners } from './engine.js';
-import { explainBuild } from './explain.js';
+import { partners } from './engine.js?v=ffed3d3';
+import { explainBuild } from './explain.js?v=ffed3d3';
 import {
   h, picture, iconUrl, capitalize, pieceSubtitle, pieceFacts, whyInBuild, reasonText,
   partnerReason, keywordChip, KIND_LABELS,
-} from './ui.js';
+} from './ui.js?v=ffed3d3';
 
 // ---- what goes in each slot ----
 

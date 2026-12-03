@@ -11,8 +11,8 @@
 //   details:  {score, links, loops, coverage, goals: [text], loose: [segments]}
 // }
 
-import { KEYWORD_BY_ID } from './keywords.js';
-import { RULES } from './scoring.js';
+import { KEYWORD_BY_ID } from './keywords.js?v=ffed3d3';
+import { RULES } from './scoring.js?v=ffed3d3';
 
 // For each keyword: what a piece does when it MAKES it, and the moment a
 // piece that USES it kicks in.

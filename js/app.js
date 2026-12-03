@@ -5,12 +5,12 @@
 // All searching runs in the browser (engine.js); the only request is
 // data/d2.json. The gear screen's code loads when it is first opened.
 
-import { findBuilds, buildCode, buildFromCode, CLASSES, ELEMENTS } from './engine.js';
-import { KEYWORDS, PRESETS, resolveGoal } from './keywords.js';
-import { parseRoute, formatRoute } from './route.js';
-import { loadOwned } from './owned.js';
-import { setupMusic } from './music.js';
-import { loadModel, h, capitalize, iconUrl, picture } from './ui.js';
+import { findBuilds, buildCode, buildFromCode, CLASSES, ELEMENTS } from './engine.js?v=ffed3d3';
+import { KEYWORDS, PRESETS, resolveGoal } from './keywords.js?v=ffed3d3';
+import { parseRoute, formatRoute } from './route.js?v=ffed3d3';
+import { loadOwned } from './owned.js?v=ffed3d3';
+import { setupMusic } from './music.js?v=ffed3d3';
+import { loadModel, h, capitalize, iconUrl, picture } from './ui.js?v=ffed3d3';
 
 const QUICK_GOALS = ['jolt', 'devour', 'grenade-spam', 'wovenMail', 'freeze-shatter', 'restoration', 'orbs', 'transcendence', 'melee-spam', 'survival'];
 
@@ -241,7 +241,7 @@ async function renderGearView(entering) {
   const run = ++gearRun;
   if (!gearMod) {
     $('gear').replaceChildren(h('div', { class: 'empty' }, 'Loading…'));
-    gearMod = await import('./gear.js');
+    gearMod = await import('./gear.js?v=ffed3d3');
     if (run !== gearRun || shownView !== 'gear') return;
   }
   const g = gearMod;
@@ -327,7 +327,7 @@ function renderHub() {
     return { cls, card, canvas };
   });
   $('hub-cards').replaceChildren(...cards.map((c) => c.card));
-  import('./ghost.js')
+  import('./ghost.js?v=ffed3d3')
     .then(({ mountGhost }) => {
       for (const c of cards) if (!mountGhost(c.canvas, c.cls, c.card)) c.card.classList.add('no-ghost');
     })

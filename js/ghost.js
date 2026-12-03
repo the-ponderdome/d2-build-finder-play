@@ -11,7 +11,7 @@
 // animates while the canvas is on screen and the tab is visible.
 // Preview one big: serve the repo and open tools/ghost-preview.html.
 
-import * as THREE from './vendor/three.min.js';
+import * as THREE from './vendor/three.min.js?v=ffed3d3';
 
 const { Vector3 } = THREE;
 
