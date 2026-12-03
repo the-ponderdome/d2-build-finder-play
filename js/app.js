@@ -4,6 +4,7 @@
 import { findBuilds, CLASSES, ELEMENTS } from './engine.js';
 import { KEYWORDS, PRESETS, resolveGoal } from './keywords.js';
 import { loadOwned } from './owned.js';
+import { setupMusic } from './music.js';
 import {
   loadModel, h, icon, capitalize, firstSentence, pieceSubtitle, pieceFacts, whyLine,
   openPiece, iconUrl,
@@ -20,14 +21,26 @@ const GROUPS = [
   { title: 'Suggested weapon perks (legendary weapons)', kinds: ['weaponPerk'] },
 ];
 
+// The class hub comes first: cls null shows it, 'any' is the finder over all
+// classes, otherwise the finder for one class.
+const CLASS_INFO = {
+  titan: { tag: 'Shields, barricades and heavy hits.', artX: '52%', ghost: 'left' },
+  hunter: { tag: 'Speed, dodges and precision.', artX: '26%', ghost: 'right' },
+  warlock: { tag: 'Rifts, healing and raw ability power.', artX: '78%', ghost: 'left' },
+};
+const HUB_ART = '/img/destiny_content/pgcr/tower.jpg';
+
 const state = { cls: null, element: null, goals: [], q: '' };
 let model;
 let owned = null;
 const $ = (id) => document.getElementById(id);
 
 function readHash() {
-  const p = new URLSearchParams(location.hash.slice(1));
-  state.cls = CLASSES.includes(p.get('class')) ? p.get('class') : null;
+  const hash = location.hash.slice(1);
+  const p = new URLSearchParams(hash);
+  const c = p.get('class');
+  // Old links without a class (#goals=jolt) open the finder for all classes.
+  state.cls = CLASSES.includes(c) || c === 'any' ? c : (hash ? 'any' : null);
   state.element = ELEMENTS.includes(p.get('element')) ? p.get('element') : null;
   state.goals = (p.get('goals') || '').split(',').filter((g) => resolveGoal(g));
   state.q = p.get('q') || '';
@@ -52,13 +65,12 @@ function goalInfo(id) {
 // ---- controls ----
 
 function renderControls() {
-  $('class-seg').replaceChildren(
-    ...[null, ...CLASSES].map((c) => h('button', {
-      type: 'button',
-      'aria-pressed': String(state.cls === c),
-      onclick: () => { state.cls = c; update(); },
-    }, c ? capitalize(c) : 'Any')),
-  );
+  if (state.cls) {
+    $('class-current').replaceChildren(
+      h('span', { class: `class-badge cls-${state.cls}` }, state.cls === 'any' ? 'All classes' : capitalize(state.cls)),
+      h('a', { class: 'change-class', href: '#' }, 'Change class'),
+    );
+  }
   $('element-seg').replaceChildren(
     ...[null, ...ELEMENTS].map((e) => h('button', {
       type: 'button',
@@ -137,7 +149,18 @@ function setupInputs() {
 // ---- results ----
 
 let runId = 0;
+let shownView = null;
 function update(push = true) {
+  const view = state.cls ? 'finder' : 'hub';
+  $('hub').hidden = view !== 'hub';
+  $('finder').hidden = view !== 'finder';
+  if (shownView && shownView !== view) window.scrollTo(0, 0);
+  shownView = view;
+  setBackdrop();
+  if (view === 'hub') {
+    renderHub();
+    return;
+  }
   if (push) writeHash();
   renderControls();
   if (!model) return;
@@ -147,7 +170,7 @@ function update(push = true) {
   setTimeout(() => {
     if (id !== runId) return;
     const t0 = performance.now();
-    const result = findBuilds(model, { cls: state.cls, element: state.element, goals: state.goals, text: state.q, owned });
+    const result = findBuilds(model, { cls: state.cls === 'any' ? null : state.cls, element: state.element, goals: state.goals, text: state.q, owned });
     const ms = Math.round(performance.now() - t0);
     renderResults(result, ms);
   }, 20);
@@ -224,11 +247,61 @@ function renderPiece(piece, build) {
     h('div', { class: `why${linked.length ? '' : ' weak'}` }, why)));
 }
 
+// ---- class hub ----
+
+let hubBuilt = false;
+function renderHub() {
+  if (hubBuilt || !model) return;
+  hubBuilt = true;
+  const cards = CLASSES.map((cls) => {
+    const info = CLASS_INFO[cls];
+    const subs = model.subclasses.filter((sc) => sc.cls === cls);
+    const prism = subs.find((sc) => sc.element === 'prismatic');
+    const canvas = h('canvas', { class: `ghost ghost-${info.ghost}`, 'aria-hidden': 'true' });
+    const card = h('a', { class: `hub-card cls-${cls}`, href: `#class=${cls}` },
+      h('div', { class: 'card-art', style: prism?.art ? `background-image:url("${iconUrl(model, prism.art)}");background-position:${info.artX} 18%` : null }),
+      canvas,
+      h('div', { class: 'card-text' },
+        h('h2', {}, capitalize(cls)),
+        h('p', {}, info.tag),
+        h('div', { class: 'card-subs' }, subs.map((sc) => h('img', {
+          src: iconUrl(model, sc.icon), alt: sc.name, title: sc.name, width: 28, height: 28, loading: 'lazy',
+        }))),
+        h('span', { class: 'card-go' }, `Find ${capitalize(cls)} builds →`)));
+    return { cls, card, canvas };
+  });
+  $('hub-cards').replaceChildren(...cards.map((c) => c.card));
+  import('./ghost.js')
+    .then(({ mountGhost }) => {
+      for (const c of cards) if (!mountGhost(c.canvas, c.cls, c.card)) c.card.classList.add('no-ghost');
+    })
+    .catch(() => cards.forEach((c) => c.card.classList.add('no-ghost')));
+}
+
+// The page background: the Tower on the hub, the chosen subclass's art in the finder.
+function setBackdrop() {
+  if (!model) return;
+  let art = HUB_ART;
+  if (state.cls) {
+    const el = state.element || (state.cls === 'any' ? null : 'prismatic');
+    const sc = el && model.subclasses.find((x) => (state.cls === 'any' || x.cls === state.cls) && x.element === el);
+    if (sc?.art) art = sc.art;
+  }
+  const url = `url("${iconUrl(model, art)}")`;
+  const el = $('backdrop');
+  if (el.dataset.art !== art) {
+    el.dataset.art = art;
+    el.style.backgroundImage = url;
+  }
+  el.classList.toggle('is-hub', !state.cls);
+}
+
 async function main() {
   readHash();
   setupInputs();
-  renderControls();
+  setupMusic($('music-btn'));
   $('status').textContent = 'Loading game data…';
+  update(false);
   try {
     [model, owned] = await Promise.all([loadModel(), loadOwned()]);
   } catch (err) {

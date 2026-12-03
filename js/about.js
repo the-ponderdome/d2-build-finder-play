@@ -4,6 +4,7 @@
 import { RULES, RULE_NOTES } from './scoring.js';
 import { KEYWORDS } from './keywords.js';
 import { loadModel, h, openPiece, KIND_LABELS } from './ui.js';
+import { setupMusic } from './music.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -83,4 +84,5 @@ async function main() {
   }
 }
 
+setupMusic(document.getElementById('music-btn'));
 main();
